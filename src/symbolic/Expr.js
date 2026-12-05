@@ -2078,6 +2078,11 @@ Expr = Abacus.Expr = Class(Symbolic, {
         }
         return self;
     }
+    /*,lim: function(x, x0) {
+        // compute limit as x -> x0
+        // TODO
+        return x0;
+    }*/
     ,d: function(e, n) {
         // nth order formal derivative with respect to expr/symbol e
         var df = this, x;
@@ -3336,6 +3341,11 @@ function simplify_fn(expr, group)
             a = a.c(true).real();
             expr = Expr('', lt(a, 0) ? Rational.MinusOne() : (gt(a, 0) ? Rational.One() : Rational.Zero()));
         }
+        else if ('sgn()' === a.ast.op)
+        {
+            // sgn(sgn()) simplification
+            expr = Expr('sgn()', [a.ast.arg[0]]);
+        }
         else
         {
             expr = Expr('sgn()', [a]);
@@ -3362,12 +3372,12 @@ function simplify_fn(expr, group)
 }
 function simplify_pow(expr)
 {
-    var b, e, n, d, a;
+    var b, e, n, d, a, pow = function(b_e) {return b_e[1].isConst() ? (b_e[1].c().equ(1) ? b_e[0] : Expr('^', [b_e[0], b_e[1].c()])) : Expr('^', b_e);};
     if ('^' === expr.ast.op)
     {
         b = simplify_re(simplify_pow(expr.ast.arg[0]));
         e = simplify_re(simplify_pow(expr.ast.arg[1]));
-        expr = Expr('^', '^' === b.ast.op ? [b.ast.arg[0], simplify_pow(b.ast.arg[1].mul(e))] : [b, e]);
+        expr = pow('^' === b.ast.op ? [b.ast.arg[0], simplify_pow(b.ast.arg[1].mul(e))] : [b, e]);
     }
     else if ('*' === expr.ast.op)
     {
@@ -3392,7 +3402,7 @@ function simplify_pow(expr)
             }
             return a;
         }, {_:{}, arg:[]});
-        expr = 1 === a.arg.length ? (is_string(a.arg[0]) ? Expr('^', a._[a.arg[0]]) : a.arg[0]) : Expr('*', a.arg.map(function(e) {return is_string(e) ? Expr('^', a._[e]) : e;}));
+        expr = 1 === a.arg.length ? (is_string(a.arg[0]) ? pow(a._[a.arg[0]]) : a.arg[0]) : Expr('*', a.arg.map(function(e) {return is_string(e) ? pow(a._[e]) : e;}));
     }
     else if ('/' === expr.ast.op)
     {
@@ -3400,7 +3410,7 @@ function simplify_pow(expr)
         d = simplify_re(simplify_pow(expr.ast.arg[1]));
         if (('^' === n.ast.op) && ('^' === d.ast.op) && n.ast.arg[0].equ(d.ast.arg[0]))
         {
-            expr = Expr('^', [n.ast.arg[0], n.ast.arg[1].sub(d.ast.arg[1])]);
+            expr = pow([n.ast.arg[0], n.ast.arg[1].sub(d.ast.arg[1])]);
         }
         else
         {
@@ -3652,12 +3662,20 @@ function expr_derivative(f, x)
             case '-':
                 return Expr(f.ast.op, fi.map(function(fi) {return expr_derivative(fi, x);}));
 
-            // differentiate only the arguments rule (applicable?)
-            case 'sgn()':
+            // abs() derivative only for real =/= 0 is sgn(), else derivative is not supported
             case 'abs()':
+                return expr_derivative(fi[0], x).mul(Expr('sgn()', fi));
+
+            // sgn() derivative only for real =/= 0 is 0, else derivative is not supported
+            case 'sgn()':
+                return O;
+
+            // TODO think about those derivatives, for now differentiate the arguments
             case 'min()':
             case 'max()':
+                return Expr(f.ast.op, fi.map(function(fi) {return expr_derivative(fi, x);}));
 
+            // differentiate only the arguments rule (applicable?)
             case 'not':
             case 'and':
             case 'or':

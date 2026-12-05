@@ -4836,7 +4836,8 @@ FNs.forEach(function(f) {
     else if ('pow' === f)
     {
         realMath[f] = function(x, y) {
-            return 1/2 === (y=_r(y)) ? realMath.sqrt(x) : stdMath.pow(_r(x), y);
+            x = _r(x); y = _r(y);
+            return 1 === 2*y ? realMath.sqrt(x) : ((0 > x) && Abacus.Arithmetic.equ(Abacus.Arithmetic.mod(Rational.fromDec(y).den, 2), 0) ? (new ComplexFloat(x, 0)).pow(y) : stdMath.pow(x, y));
         };
     }
     else if ('sqrt' === f)
