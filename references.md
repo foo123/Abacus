@@ -84,6 +84,7 @@ See the comments in the code for algorithms and references used.
 * [Understanding Expression Simplification, Jacques Carette](https://www.scispace.com/pdf/understanding-expression-simplification-52x0czuft8.pdf)
 * [Unification and Anti-Unification, Erik Jacobsen](https://erikjacobsen.com/pdf/unification.pdf)
 * [Faster Linear Unification Algorithm, Dennis de Champeaux](https://raw.githubusercontent.com/ddccc/Unification/a5975a47bca1be3f7bf0afe9ad3595a707a29ea4/LinUnify3.pdf)
+* [A Complete Unification Algorithm for Associative-Commutative Functions, Mark Stickel](https://ijcai.org/proceedings/1975/0012.pdf)
 <!--* [A general matrix eigenvalue algorithm, Charles F. Van Loan](https://www.cs.cornell.edu/cv/ResearchPDF/Gen.Matrix.EigenV.Algorithm.pdf)-->
 
 
