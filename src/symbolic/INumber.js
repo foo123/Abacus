@@ -66,6 +66,9 @@ INUMBER = {
     ,imag: function() {
         return 0;
     }
+    ,dual: function() {
+        return 0;
+    }
     ,conj: function() {
         return this;
     }
@@ -162,6 +165,9 @@ Numeric = Class(INumber, {
     ,imag: function() {
         return this[CLASS].Zero();
     }
+    ,dual: function() {
+        return this[CLASS].Zero();
+    }
     ,d: function() {
         return this[CLASS].Zero();
     }
@@ -208,6 +214,9 @@ Symbolic = Class(INumber, {
         return this;
     }
     ,imag: function() {
+        return this[CLASS].Zero();
+    }
+    ,dual: function() {
         return this[CLASS].Zero();
     }
 

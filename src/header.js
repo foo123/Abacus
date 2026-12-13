@@ -47,6 +47,7 @@ var  Abacus = {VERSION: "@@VERSION@@"}
     ,Integer, IntegerMod
     ,Rational, Fractional, Float
     ,Complex, ComplexFloat
+    ,Dual
 
     // symbolics
     ,Symbolic

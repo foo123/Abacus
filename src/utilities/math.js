@@ -4795,7 +4795,9 @@ function _c(x)
 {
     return is_instance(x, ComplexFloat) ? x : new ComplexFloat(x);
 }
-var realMath, complexMath,
+var realMath,
+    complexMath,
+    dualMath,
     PI = stdMath.PI,
     E = stdMath.E,
     zE = null,
@@ -4917,6 +4919,67 @@ complexMath = {
     },
     atanh: function(z) {
         return complexMath.log(z.add(I).div(z.neg().add(1))).div(2);
+    }
+};
+dualMath = {
+    sign: function(z) {
+        return equ(z.re, 0) ? new Dual(Expr.Zero(), Expr('sgn()', [z.du])) : new Dual(Expr('sgn()', [z.re]), Expr.Zero())/*z.div(dualMath.abs(z))*/;
+    },
+    abs: function(z) {
+        return equ(z.re, 0) ? new Dual(Expr.Zero(), Expr('abs()', [z.du])) : new Dual(Expr('abs()', [z.re]), mul$(Expr('sgn()', [z.re]), z.du));
+    },
+    pow: function(z, w) {
+        if (equ(z.re, 0))
+        {
+            if (equ(w.re, 0)) throw new Error('Division by zero in pow in Abacus.Dual!');
+            return new Dual(Expr.Zero(), Expr.Zero());
+        }
+        return new Dual(Expr('^', [z.re, w.re]), mul$(Expr('^', [z.re, w.re]), add$(div$(mul$(w.re, z.du), z.re), mul$(Expr('log()', [z.re]), w.du))));
+    },
+    exp: function(z) {
+        return new Dual(Expr('exp()', [z.re]), mul$(Expr('exp()', [z.re]), z.du));
+    },
+    log: function(z) {
+        return equ(z.re, 0) ? new Dual(Expr.Zero(), Expr('log()', [z.du])) : new Dual(Expr('log()', [z.re]), div$(z.du, z.re));
+    },
+    log10: function(z) {
+        return dualMath.log(z).div(LOG_10);
+    },
+    log2: function(z) {
+        return dualMath.log(z).div(LOG_2);
+    },
+    sqrt: function(z) {
+        return dualMath.pow(z, new Dual(Expr('', new Rational(1, 2)), Expr.Zero()));
+    },
+    sin: function(z) {
+        return new Dual(Expr('sin()', [z.re]), mul$(Expr('cos()', [z.re]), z.du));
+    },
+    cos: function(z) {
+        return new Dual(Expr('cos()', [z.re]), neg$(mul$(Expr('sin()', [z.re]), z.du)));
+    },
+    tan: function(z) {
+        return dualMath.sin(z).div(dualMath.cos(z));
+    },
+    sinh: function(z) {
+        return new Dual(Expr('sinh()', [z.re]), mul$(Expr('cosh()', [z.re]), z.du));
+    },
+    cosh: function(z) {
+        return new Dual(Expr('cosh()', [z.re]), mul$(Expr('sinh()', [z.re]), z.du));
+    },
+    tanh: function(z) {
+        return dualMath.sinh(z).div(dualMath.cosh(z));
+    },
+    asin: function(z) {
+    },
+    acos: function(z) {
+    },
+    atan: function(z) {
+    },
+    asinh: function(z) {
+    },
+    acosh: function(z) {
+    },
+    atanh: function(z) {
     }
 };
 var MathFn = Abacus.Math.fn = {};

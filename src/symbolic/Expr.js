@@ -2078,11 +2078,98 @@ Expr = Abacus.Expr = Class(Symbolic, {
         }
         return self;
     }
-    /*,lim: function(x, x0) {
+    ,lim: function(x, x0) {
         // compute limit as x -> x0
-        // TODO
-        return x0;
-    }*/
+        x = String(x);
+        var expr = this,
+            eps_plus = null,
+            eps_minus = null,
+            lim_to_0_plus,
+            lim_to_0_minus,
+            dualize = function dualize(expr, eps) {
+                var op = expr.ast.op, arg = expr.ast.arg;
+                if ('' === op)
+                {
+                    return x === arg ? eps : new Dual(expr, Expr.Zero());
+                }
+                else
+                {
+                    arg = arg.map(function(arg) {return dualize(arg, eps);});
+                    switch (op)
+                    {
+                        case '^':
+                            return dualMath.pow(arg[0], arg[1]);
+                        case '/':
+                            return div$(arg[0], arg[1]);
+                        case '*':
+                            return product_(arg);
+                        case '-':
+                            arg = arg.map(function(arg, i) {return 0 < i ? neg$(arg) : arg;});
+                        case '+':
+                            return sum_(arg);
+                        default:
+                            if ('()' === op.slice(-2) && HAS.call(dualMath, op.slice(0, -2))) return dualMath[op.slice(0, -2)].apply(null, arg);
+                            throw "invalid op";
+                    }
+                }
+            };
+        if (!expr.symbols().filter(function(xi) {return x === xi;}).length) return expr; // constant
+        // transform limit -> x0 to limit -> 0
+        if ("-inf" === x0)
+        {
+            expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)]));
+            eps_plus = null;
+            eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
+        }
+        else if ("inf" === x0)
+        {
+            expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)]));
+            eps_minus = null;
+            eps_plus = new Dual(Expr.Zero(), Expr.One());
+        }
+        else if ("0-" === x0)
+        {
+            eps_plus = null;
+            eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
+        }
+        else if ("0+" === x0)
+        {
+            eps_minus = null;
+            eps_plus = new Dual(Expr.Zero(), Expr.One());
+        }
+        else if (is_instance(x0, [Numeric, Symbolic]))
+        {
+            expr = expr.substitute(x, Expr('-', [Expr('', x), to_expr(x0)]));
+            eps_plus = new Dual(Expr.Zero(), Expr.One());
+            eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
+        }
+        else
+        {
+            eps_plus = new Dual(Expr.Zero(), Expr.One());
+            eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
+        }
+        // compute double-sided limit -> 0 by default
+        expr = expr.expand();
+        if (null != eps_plus)
+        {
+            try {
+                lim_to_0_plus = dualize(expr, eps_plus).re.expand();
+            } catch (err) {
+                return "no limit";
+            }
+        }
+        if (null != eps_minus)
+        {
+            try {
+                lim_to_0_minus = dualize(expr, eps_minus).re.expand();
+            } catch (err) {
+                return "no limit";
+            }
+        }
+        if (null != eps_plus && null != eps_minus) return lim_to_0_plus.equ(lim_to_0_minus) ? lim_to_0_plus : "no limit";
+        else if (null != eps_minus) return lim_to_0_minus;
+        return lim_to_0_plus;
+    }
     ,d: function(e, n) {
         // nth order formal derivative with respect to expr/symbol e
         var df = this, x;
@@ -2129,7 +2216,7 @@ Expr = Abacus.Expr = Class(Symbolic, {
             {
                 if (('sym' === ast.type) && HAS.call(symbolValue, ast.arg))
                 {
-                    expr = Expr('', is_instance(symbolValue[ast.arg], [Float, Rational, Complex]) ? symbolValue[ast.arg] : Rational.cast(symbolValue[ast.arg] || 0));
+                    expr = Expr('', is_instance(symbolValue[ast.arg], [Float, Rational, Complex, Dual]) ? symbolValue[ast.arg] : Rational.cast(symbolValue[ast.arg] || 0));
                 }
                 else //if ('num' === ast.type)
                 {
@@ -2150,7 +2237,7 @@ Expr = Abacus.Expr = Class(Symbolic, {
             {
                 if ('sym' === ast.type)
                 {
-                    val = is_instance(symbolValue[ast.arg], [Float, Rational, Complex]) ? symbolValue[ast.arg] : Rational.cast(symbolValue[ast.arg] || 0);
+                    val = is_instance(symbolValue[ast.arg], [Float, Rational, Complex, Dual]) ? symbolValue[ast.arg] : Rational.cast(symbolValue[ast.arg] || 0);
                 }
                 else //if ('num' === ast.type)
                 {
@@ -2164,6 +2251,10 @@ Expr = Abacus.Expr = Class(Symbolic, {
             if (is_number(val)) val = Float(val);
             return val;
         }
+    }
+    ,map: function(fn) {
+        var expr = this;
+        return '' === expr.ast.op ? fn(expr) : new Expr(expr.ast.op, expr.ast.arg.map(function(arg) {return arg.map(fn);}));
     }
     ,substitute: function(that, withthat, toplevel) {
         var self = this;
