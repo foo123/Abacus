@@ -43,10 +43,6 @@ function str(x)
     {
         x = x.map(stringify).join("\n\n");
     }
-    else if ("string" === typeof x)
-    {
-        x = '"' + String(x) + '"';
-    }
     else
     {
         x = stringify(x);

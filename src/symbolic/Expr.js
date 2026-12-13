@@ -2107,12 +2107,15 @@ Expr = Abacus.Expr = Class(Symbolic, {
                             arg = arg.map(function(arg, i) {return 0 < i ? neg$(arg) : arg;});
                         case '+':
                             return sum_(arg);
+                        case 'sgn()':
+                            return dualMath.sign(arg[0]);
                         default:
                             if ('()' === op.slice(-2) && HAS.call(dualMath, op.slice(0, -2))) return dualMath[op.slice(0, -2)].apply(null, arg);
                             throw "invalid op";
                     }
                 }
-            };
+            }
+        ;
         if (!expr.symbols().filter(function(xi) {return x === xi;}).length) return expr; // constant
         // transform limit -> x0 to limit -> 0
         if ("-inf" === x0)
@@ -2137,19 +2140,18 @@ Expr = Abacus.Expr = Class(Symbolic, {
             eps_minus = null;
             eps_plus = new Dual(Expr.Zero(), Expr.One());
         }
-        else if (is_instance(x0, [Numeric, Symbolic]))
-        {
-            expr = expr.substitute(x, Expr('-', [Expr('', x), to_expr(x0)]));
-            eps_plus = new Dual(Expr.Zero(), Expr.One());
-            eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
-        }
         else
         {
+            if (is_number(x0) || Abacus.Arithmetic.isNumber(x0) || is_instance(x0, [Numeric, Symbolic]))
+            {
+                expr = expr.substitute(x, Expr('+', [Expr('', x), to_expr(x0)]));
+            }
             eps_plus = new Dual(Expr.Zero(), Expr.One());
             eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
         }
         // compute double-sided limit -> 0 by default
         expr = expr.expand();
+        console.log('lim{'+x+'->'+String(x0)+'}('+String(expr)+')');
         if (null != eps_plus)
         {
             try {
@@ -2166,6 +2168,7 @@ Expr = Abacus.Expr = Class(Symbolic, {
                 return "no limit";
             }
         }
+        console.log(String(lim_to_0_minus)+', '+String(lim_to_0_plus));
         if (null != eps_plus && null != eps_minus) return lim_to_0_plus.equ(lim_to_0_minus) ? lim_to_0_plus : "no limit";
         else if (null != eps_minus) return lim_to_0_minus;
         return lim_to_0_plus;
