@@ -172,13 +172,22 @@ Expr = Abacus.Expr = Class(Symbolic, {
                 inv: 'cos()',
                 fn: apply_('acos')
              }
+             ,'arccos()': {
+                alias: 'acos()'
+             }
              ,'asin()': {
                 inv: 'sin()',
                 fn: apply_('asin')
              }
+             ,'arcsin()': {
+                alias: 'asin()'
+             }
              ,'atan()': {
                 inv: 'tan()',
                 fn: apply_('atan')
+             }
+             ,'arctan()': {
+                alias: 'atan()'
              }
              ,'cosh()': {
                 exact: function(args) {return args[0].equ(0);},
@@ -199,13 +208,22 @@ Expr = Abacus.Expr = Class(Symbolic, {
                 inv: 'cosh()',
                 fn: apply_('acosh')
              }
+             ,'arccosh()': {
+                alias: 'acosh()'
+             }
              ,'asinh()': {
                 inv: 'sinh()',
                 fn: apply_('asinh')
              }
+             ,'arcsinh()': {
+                alias: 'asinh()'
+             }
              ,'atanh()': {
                 inv: 'tanh()',
                 fn: apply_('atanh')
+             }
+             ,'arctanh()': {
+                alias: 'atanh()'
              }
              ,'sqrt()': {
                 fn: apply_('sqrt')
@@ -942,10 +960,10 @@ Expr = Abacus.Expr = Class(Symbolic, {
                     {
                         // function
                         m = match[1].toLowerCase() + '()';
-                        if (-1 !== m.indexOf('_{')) m = m.split('_{').join('_');
-                        if ('}' === m.slice(-1)) m = m.slice(0, -1);
+                        if (-1 !== m.indexOf('_{')) m = m.split('_{').join('_').split('}').join('');
                         if (HAS.call(Expr.FN, m))
                         {
+                            if (Expr.FN[m].alias) m = Expr.FN[m].alias;
                             s = s.slice(match[0].length);
                             i += match[0].length;
                             arg = [];
@@ -2080,8 +2098,10 @@ Expr = Abacus.Expr = Class(Symbolic, {
     }
     ,lim: function(x, x0) {
         // compute limit as x -> x0
-        x = String(x);
+        x = String(x || "x");
         var expr = this,
+            retry = false,
+            order = 1,
             eps_plus = null,
             eps_minus = null,
             lim_to_0_plus,
@@ -2114,17 +2134,21 @@ Expr = Abacus.Expr = Class(Symbolic, {
                             throw "invalid op";
                     }
                 }
+            },
+            realize = function realize(expr) {
+                if (is_instance(expr, Dual)) return realize(expr.real());
+                return expr;
             }
         ;
         if (!expr.symbols().filter(function(xi) {return x === xi;}).length) return expr; // constant
         // transform limit -> x0 to limit -> 0
-        if ("-inf" === x0)
+        if (("-inf" === x0) || (is_number(x0) && !isFinite(x0) && (0 > x0)))
         {
             expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)]));
             eps_plus = null;
             eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
         }
-        else if ("inf" === x0)
+        else if (("inf" === x0) || (is_number(x0) && !isFinite(x0) && (0 < x0)))
         {
             expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)]));
             eps_minus = null;
@@ -2142,6 +2166,7 @@ Expr = Abacus.Expr = Class(Symbolic, {
         }
         else
         {
+            x0 = x0 || 0;
             if (is_number(x0) || Abacus.Arithmetic.isNumber(x0) || is_instance(x0, [Numeric, Symbolic]))
             {
                 expr = expr.substitute(x, Expr('+', [Expr('', x), to_expr(x0)]));
@@ -2150,28 +2175,46 @@ Expr = Abacus.Expr = Class(Symbolic, {
             eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
         }
         // compute double-sided limit -> 0 by default
+        // e=Expr("(2^x-3^x)/x")
+        // e.lim("x", 0) => log(2)-log(3) PASS
+        // e=Expr("(exp(3x)-sin(x)-cos(x)+log(1-2x))/(-1+cos(5x))")
+        // e.lim("x", 0) => -6/25 PASS
         expr = expr.expand();
-        console.log('lim{'+x+'->'+String(x0)+'}('+String(expr)+')');
+        order = 1;
+        do {
+        retry = false;
         if (null != eps_plus)
         {
             try {
-                lim_to_0_plus = dualize(expr, eps_plus).re.expand();
+                lim_to_0_plus = realize(dualize(expr, eps_plus)).expand();
             } catch (err) {
-                return "no limit";
+                lim_to_0_plus = "no_limit";
+                retry = true;
             }
         }
         if (null != eps_minus)
         {
             try {
-                lim_to_0_minus = dualize(expr, eps_minus).re.expand();
+                lim_to_0_minus = realize(dualize(expr, eps_minus)).expand();
             } catch (err) {
-                return "no limit";
+                lim_to_0_minus = "no_limit";
+                retry = true;
             }
         }
-        console.log(String(lim_to_0_minus)+', '+String(lim_to_0_plus));
-        if (null != eps_plus && null != eps_minus) return lim_to_0_plus.equ(lim_to_0_minus) ? lim_to_0_plus : "no limit";
-        else if (null != eps_minus) return lim_to_0_minus;
-        return lim_to_0_plus;
+        if (retry)
+        {
+            // nested duals for higher-order computation
+            ++order;
+            if (null != eps_plus) eps_plus = new Dual(eps_plus, eps_plus.rev());
+            if (null != eps_minus) eps_minus = new Dual(eps_minus, eps_minus.rev());
+        }
+        } while (retry && (order <= 9));
+        if (null != eps_plus && null != eps_minus)
+        {
+            if ("no_limit" === lim_to_0_plus || "no_limit" === lim_to_0_minus) return "no_limit";
+            return lim_to_0_plus.equ(lim_to_0_minus) ? lim_to_0_plus : "no_limit";
+        }
+        return null != eps_minus ? lim_to_0_minus : lim_to_0_plus;
     }
     ,d: function(e, n) {
         // nth order formal derivative with respect to expr/symbol e

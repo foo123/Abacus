@@ -1,4 +1,5 @@
 // Abacus.Dual represents a dual number with numeric or symbolic parts
+// duals can be nested as parts of other duals
 Dual = Abacus.Dual = Class(Numeric, {
 
     constructor: function Dual(real, dual) {
@@ -138,6 +139,10 @@ Dual = Abacus.Dual = Class(Numeric, {
         }
         return self._c;
     }
+    ,rev: function() {
+        var self = this;
+        return Dual(self.du, self.re);
+    }
     ,inv: function() {
         var self = this;
         if (null == self._i)
@@ -185,9 +190,13 @@ Dual = Abacus.Dual = Class(Numeric, {
     ,valueOf: function() {
         return this.re.valueOf();
     }
-    ,toExpr: function() {
+    ,toExpr: function(level) {
         var self = this;
-        return Expr('+', [to_expr(self.re), Expr('*', [to_expr(self.im), Expr('', Dual.Symbol)])]);
+        if (null == level)
+        {
+            level = is_instance(self.re, Dual) || is_instance(self.du, Dual) ? 0 : null;
+        }
+        return Expr('+', [is_instance(self.re, Dual) ? self.re.toExpr(level+1) : to_expr(self.re), Expr('*', [is_instance(self.du, Dual) ? self.du.toExpr(level+1) : to_expr(self.du), Expr('', Dual.Symbol/*+(null != level ? '_'+String(level) : '')*/)])]);
     }
     ,toString: function() {
         var self = this;

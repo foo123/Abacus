@@ -18,11 +18,15 @@ function muln(p, a)
 function add$(a, b)
 {
     var A = Abacus.Arithmetic;
+    if (is_instance(a, Dual)) return a.add(b);
+    else if (is_instance(b, Dual)) return b.add(a);
     return is_instance(a, INumber) ? a.add(b) : (is_instance(b, INumber) ? b.add(a) : (is_number(a) && is_number(b) ? a+b : A.add(A.num(a), b)));
 }
 function sub$(a, b)
 {
     var A = Abacus.Arithmetic;
+    if (is_instance(a, Dual)) return a.sub(b);
+    else if (is_instance(b, Dual)) return (new Dual(a)).sub(b);
     return is_instance(a, INumber) ? a.sub(b) : (is_instance(b, INumber) ? b.neg().add(a) : (is_number(a) && is_number(b) ? a-b : A.sub(A.num(a), b)));
 }
 function neg$(a)
@@ -33,16 +37,22 @@ function neg$(a)
 function mul$(a, b)
 {
     var A = Abacus.Arithmetic;
+    if (is_instance(a, Dual)) return a.mul(b);
+    else if (is_instance(b, Dual)) return (new Dual(a)).mul(b);
     return is_instance(a, INumber) ? a.mul(b) : (is_instance(b, INumber) ? b.mul(a) : (is_number(a) && is_number(b) ? a*b : A.mul(A.num(a), b)));
 }
 function div$(a, b)
 {
     var A = Abacus.Arithmetic;
+    if (is_instance(a, Dual)) return a.div(b);
+    else if (is_instance(b, Dual)) return (new Dual(a)).div(b);
     return is_instance(a, INumber) ? a.div(b) : (is_instance(b, INumber) ? b[CLASS].cast(a).div(b) : (is_number(a) && is_number(b) ? a/b : A.div(A.num(a), b)));
 }
 function pow$(a, b)
 {
     var A = Abacus.Arithmetic;
+    if (is_instance(a, Dual)) return dualMath.pow(a, is_instance(b, Dual) ? b : new Dual(b));
+    else if (is_instance(b, Dual)) return dualMath.pow(new Dual(a), b);
     return is_instance(a, INumber) ? a.pow(b) : (is_instance(b, INumber) ? b[CLASS].cast(a).pow(b) : A.pow(A.num(a), b));
 }
 function sum(x, i0, i1, ik)
@@ -4923,24 +4933,30 @@ complexMath = {
 };
 dualMath = {
     sign: function(z) {
-        return equ(z.re, 0) ? new Dual(Expr.Zero(), Expr('sgn()', [z.du])) : new Dual(Expr('sgn()', [z.re]), Expr.Zero())/*z.div(dualMath.abs(z))*/;
+        return equ(z.re, 0) ? new Dual(Expr.Zero(), is_instance(z.du, Dual) ? dualMath.sign(z.du) : Expr('sgn()', [z.du])) : new Dual(is_instance(z.re, Dual) ? dualMath.sign(z.re) : Expr('sgn()', [z.re]), Expr.Zero())/*z.div(dualMath.abs(z))*/;
     },
     abs: function(z) {
-        return equ(z.re, 0) ? new Dual(Expr.Zero(), Expr('abs()', [z.du])) : new Dual(Expr('abs()', [z.re]), mul$(Expr('sgn()', [z.re]), z.du));
+        return equ(z.re, 0) ? new Dual(Expr.Zero(), is_instance(z.du, Dual) ? dualMath.abs(z.du) : Expr('abs()', [z.du])) : new Dual(is_instance(z.re, Dual) ? dualMath.abs(z.re) : Expr('abs()', [z.re]), mul$(is_instance(z.re, Dual) ? dualMath.sign(z.re) : Expr('sgn()', [z.re]), z.du));
     },
     pow: function(z, w) {
-        if (equ(z.re, 0))
+        var zr = z.re, wr = w.re;
+        if (equ(zr, 0))
         {
-            if (equ(w.re, 0)) throw new Error('Division by zero in pow in Abacus.Dual!');
+            if (equ(wr, 0)) throw new Error('Division by zero in pow in Abacus.Dual!');
             return new Dual(Expr.Zero(), Expr.Zero());
         }
-        return new Dual(Expr('^', [z.re, w.re]), mul$(Expr('^', [z.re, w.re]), add$(div$(mul$(w.re, z.du), z.re), mul$(Expr('log()', [z.re]), w.du))));
+        if (is_instance(zr, Dual) || is_instance(wr, Dual))
+        {
+            if (!is_instance(wr, Dual)) wr = new Dual(wr, Expr.Zero());
+            if (!is_instance(zr, Dual)) zr = new Dual(zr, Expr.Zero());
+        }
+        return new Dual(is_instance(zr, Dual) ? dualMath.pow(zr, wr) : Expr('^', [zr, wr]), mul$(is_instance(zr, Dual) ? dualMath.pow(zr, wr) : Expr('^', [zr, wr]), add$(div$(mul$(wr, z.du), zr), mul$(is_instance(zr, Dual) ? dualMath.log(zr) : Expr('log()', [zr]), w.du))));
     },
     exp: function(z) {
-        return new Dual(Expr('exp()', [z.re]), mul$(Expr('exp()', [z.re]), z.du));
+        return new Dual(is_instance(z.re, Dual) ? dualMath.exp(z.re) : Expr('exp()', [z.re]), mul$(is_instance(z.re, Dual) ? dualMath.exp(z.re) : Expr('exp()', [z.re]), z.du));
     },
     log: function(z) {
-        return equ(z.re, 0) ? new Dual(Expr.Zero(), Expr('log()', [z.du])) : new Dual(Expr('log()', [z.re]), div$(z.du, z.re));
+        return equ(z.re, 0) ? new Dual(Expr.Zero(), is_instance(z.du, Dual) ? dualMath.log(z.du) : Expr('log()', [z.du])) : new Dual(is_instance(z.re, Dual) ? dualMath.log(z.re) : Expr('log()', [z.re]), div$(z.du, z.re));
     },
     log10: function(z) {
         return dualMath.log(z).div(LOG_10);
@@ -4952,34 +4968,40 @@ dualMath = {
         return dualMath.pow(z, new Dual(Expr('', new Rational(1, 2)), Expr.Zero()));
     },
     sin: function(z) {
-        return new Dual(Expr('sin()', [z.re]), mul$(Expr('cos()', [z.re]), z.du));
+        return new Dual(is_instance(z.re, Dual) ? dualMath.sin(z.re) : Expr('sin()', [z.re]), mul$(is_instance(z.re, Dual) ? dualMath.cos(z.re) : Expr('cos()', [z.re]), z.du));
     },
     cos: function(z) {
-        return new Dual(Expr('cos()', [z.re]), neg$(mul$(Expr('sin()', [z.re]), z.du)));
+        return new Dual(is_instance(z.re, Dual) ? dualMath.cos(z.re) : Expr('cos()', [z.re]), neg$(mul$(is_instance(z.re, Dual) ? dualMath.sin(z.re) : Expr('sin()', [z.re]), z.du)));
     },
     tan: function(z) {
         return dualMath.sin(z).div(dualMath.cos(z));
     },
     sinh: function(z) {
-        return new Dual(Expr('sinh()', [z.re]), mul$(Expr('cosh()', [z.re]), z.du));
+        return new Dual(is_instance(z.re, Dual) ? dualMath.sinh(z.re) : Expr('sinh()', [z.re]), mul$(is_instance(z.re, Dual) ? dualMath.cosh(z.re) : Expr('cosh()', [z.re]), z.du));
     },
     cosh: function(z) {
-        return new Dual(Expr('cosh()', [z.re]), mul$(Expr('sinh()', [z.re]), z.du));
+        return new Dual(is_instance(z.re, Dual) ? dualMath.cosh(z.re) : Expr('cosh()', [z.re]), mul$(is_instance(z.re, Dual) ? dualMath.sinh(z.re) : Expr('sinh()', [z.re]), z.du));
     },
     tanh: function(z) {
         return dualMath.sinh(z).div(dualMath.cosh(z));
     },
     asin: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.asin(z.re) : Expr('asin()', [z.re]), div$(z.du, is_instance(z.re, Dual) ? dualMath.sqrt(sub$(Dual.One(), pow$(z.re, 2))) : Expr('^', [Expr('-', [Expr.One(), Expr('^', [z.re, 2])]), Rational(1, 2)])));
     },
     acos: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.acos(z.re) : Expr('acos()', [z.re]), div$(neg$(z.du), is_instance(z.re, Dual) ? dualMath.sqrt(sub$(Dual.One(), pow$(z.re, 2))) : Expr('^', [Expr('-', [Expr.One(), Expr('^', [z.re, 2])]), Rational(1, 2)])));
     },
     atan: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.atan(z.re) : Expr('atan()', [z.re]), div$(z.du, is_instance(z.re, Dual) ? add$(Dual.One(), pow$(z.re, 2)) : Expr('+', [Expr.One(), Expr('^', [z.re, 2])])));
     },
     asinh: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.asinh(z.re) : Expr('asinh()', [z.re]), div$(z.du, is_instance(z.re, Dual) ? dualMath.sqrt(add$(Dual.One(), pow$(z.re, 2))) : Expr('^', [Expr('+', [Expr.One(), Expr('^', [z.re, 2])]), Rational(1, 2)])));
     },
     acosh: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.acosh(z.re) : Expr('acosh()', [z.re]), div$(z.du, is_instance(z.re, Dual) ? dualMath.sqrt(sub$(pow$(z.re, 2), Dual.One())) : Expr('^', [Expr('-', [Expr('^', [z.re, 2]), Expr.One()]), Rational(1, 2)])));
     },
     atanh: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.atanh(z.re) : Expr('atanh()', [z.re]), div$(z.du, is_instance(z.re, Dual) ? sub$(Dual.One(), pow$(z.re, 2)) : Expr('-', [Expr.One(), Expr('^', [z.re, 2])])));
     }
 };
 var MathFn = Abacus.Math.fn = {};
