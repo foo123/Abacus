@@ -2138,19 +2138,25 @@ Expr = Abacus.Expr = Class(Symbolic, {
             realize = function realize(expr) {
                 if (is_instance(expr, Dual)) return realize(expr.real());
                 return expr;
+            },
+            D = function D(shape, val) {
+                // D(Dual(0,1), 1) => Dual(1,0)
+                // D(Dual(Dual(0,1),Dual(1,0)), 1) => Dual(Dual(1,0),Dual(0,0))
+                return is_instance(shape, Dual) ? new Dual(D(shape.re, val), D(shape.du, Expr.Zero())) : val;
             }
         ;
+        expr = expr.expand();
         if (!expr.symbols().filter(function(xi) {return x === xi;}).length) return expr; // constant
         // transform limit -> x0 to limit -> 0
         if (("-inf" === x0) || (is_number(x0) && !isFinite(x0) && (0 > x0)))
         {
-            expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)]));
+            expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)])).expand();
             eps_plus = null;
             eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
         }
         else if (("inf" === x0) || (is_number(x0) && !isFinite(x0) && (0 < x0)))
         {
-            expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)]));
+            expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)])).expand();
             eps_minus = null;
             eps_plus = new Dual(Expr.Zero(), Expr.One());
         }
@@ -2166,10 +2172,10 @@ Expr = Abacus.Expr = Class(Symbolic, {
         }
         else
         {
-            x0 = x0 || 0;
+            //x0 = x0 || 0;
             if (is_number(x0) || Abacus.Arithmetic.isNumber(x0) || is_instance(x0, [Numeric, Symbolic]))
             {
-                expr = expr.substitute(x, Expr('+', [Expr('', x), to_expr(x0)]));
+                expr = expr.substitute(x, Expr('+', [Expr('', x), to_expr(x0)]), true).expand();
             }
             eps_plus = new Dual(Expr.Zero(), Expr.One());
             eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
@@ -2179,14 +2185,23 @@ Expr = Abacus.Expr = Class(Symbolic, {
         // e.lim("x", 0) => log(2)-log(3) PASS
         // e=Expr("(exp(3x)-sin(x)-cos(x)+log(1-2x))/(-1+cos(5x))")
         // e.lim("x", 0) => -6/25 PASS
-        expr = expr.expand();
+        // e=Expr("1/(x^2)-1/(sin(x)^2)")
+        // e.lim("x", 0) => -1/3 FAIL
+        // e=Expr("(x+1)^{1+\\frac{1}{x}}-x^{1+\\frac{1}{x+a}}")
+        // e.lim("x", "inf") => 1 FAIL
+        // e=Expr("(\\frac{a^x-log(a^x)}{b^x-log(b^x)})^(\\frac{1}{x^2})")
+        // e.lim("x", 0) => ?? FAIL/OUT OF MEMORY
+        // e=Expr("(\\frac{exp(log(a)*x)-x*log(a)}{exp(log(b)*x)-x*log(b)})^(\\frac{1}{x^2})")
+        // e.lim("x", 0) => ?? FAIL/OUT OF MEMORY
+        // e=Expr("\\frac{2^(n-1) * n^(2016)}{3^n}")
+        // e.lim("n", "inf") => 0 FAIL
         order = 1;
         do {
         retry = false;
         if (null != eps_plus)
         {
             try {
-                lim_to_0_plus = realize(dualize(expr, eps_plus)).expand();
+                lim_to_0_plus = realize(dualize(expr, eps_plus)).simplify();
             } catch (err) {
                 lim_to_0_plus = "no_limit";
                 retry = true;
@@ -2195,7 +2210,7 @@ Expr = Abacus.Expr = Class(Symbolic, {
         if (null != eps_minus)
         {
             try {
-                lim_to_0_minus = realize(dualize(expr, eps_minus)).expand();
+                lim_to_0_minus = realize(dualize(expr, eps_minus)).simplify();
             } catch (err) {
                 lim_to_0_minus = "no_limit";
                 retry = true;
@@ -2204,11 +2219,33 @@ Expr = Abacus.Expr = Class(Symbolic, {
         if (retry)
         {
             // nested duals for higher-order computation
+            // a flat nth-order dual implementation instead of nested duals is more memory-efficient
+            // since nested duals compute same functions multiple times, but nested duals offer more simplicity
+            // for limited order computations, as here, nested duals are an option
+            /*
+            A 0th order dual is x
+            A 1st order dual is x+e1
+            A 2nd order dual is (x+e1)+(1+0e1)e2
+            A 3rd order dual is (x+e1)+(1+0e1)e2+((1+0e1)+(0+0e1)e2)e3
+            An nth order dual is ..etc
+            eg f(x) = x^2
+            ==> f(x+e1) = (x+e1)^2 = x^2 + 2xe1 + 0
+            ==> f((x+e1)+(1+0e1)e2) = ((x+e1)+(1+0e1)e2)^2 = (x+e1)^2 + 2(x+e1)e2 + 0 = x^2 + 2xe1 + 2xe2 + 2e1e2 CORRECT
+            Alternatively
+            A 0th order dual is x+0
+            A 1st order dual is x+e1
+            A 2nd order dual is (x+e1)+(0+e1)e2
+            A 3rd order dual is (x+e1)+(0+e1)e2+((0+0e1)+(0+e1)e2)e3
+            An nth order dual is ..etc
+            eg f(x) = x^2
+            ==> f(x+e1) = (x+e1)^2 = x^2 + 2xe1 + 0
+            ==> f((x+e1)+(0+e1)e2) = ((x+e1)+(0+e1)e2)^2 = (x+e1)^2 + 2(x+e1)e1e2 + 0 = x^2 + 2xe1 + 2xe1e2 + 0 WRONG
+            */
             ++order;
-            if (null != eps_plus) eps_plus = new Dual(eps_plus, eps_plus.rev());
-            if (null != eps_minus) eps_minus = new Dual(eps_minus, eps_minus.rev());
+            if (null != eps_plus) eps_plus = new Dual(eps_plus, D(eps_plus, Expr.One()));
+            if (null != eps_minus) eps_minus = new Dual(eps_minus, D(eps_minus, Expr.MinusOne()));
         }
-        } while (retry && (order <= 9));
+        } while (retry && (order <= 7));
         if (null != eps_plus && null != eps_minus)
         {
             if ("no_limit" === lim_to_0_plus || "no_limit" === lim_to_0_minus) return "no_limit";
