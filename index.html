@@ -358,6 +358,9 @@ window.MathJax = {
 <br>
 <a href="#" aria-label="run expression simplification example" onclick="return runExample('simplify');">Simplification</a>
 <br>
+<a href="#" aria-label="run limits example" onclick="return runExample('limits');">Limits</a>
+• <a href="#" aria-label="run derivatives example" onclick="return runExample('derivatives');">Derivatives</a>
+<br>
 <a href="#" aria-label="run permutations example" onclick="return runExample('permutations');">Permutations</a>
 • <a href="#" aria-label="run derangements example" onclick="return runExample('derangements');">Derangements</a>
 • <a href="#" aria-label="run dyck words example" onclick="return runExample('dyckwords');">DyckWords</a>
@@ -538,6 +541,27 @@ function init()
         sandbox.Simplify = Abacus.Simplify;
         sandbox.Roots = Abacus.Roots;
         sandbox.Zeros = Abacus.Zeros;
+        sandbox.DisplayLimit = function(e, x, x0) {
+            x0 = x0 || 0;
+            const lim = e.lim(x, x0);
+            x0 = String(x0).toLowerCase().split('inf').join('\\infty').split('oo').join('\\infty');
+            if ("0-" === x0) x0 = '0^{-}';
+            else if ("0+" === x0) x0 = '0^{+}';
+            return {
+                toTex: function() {
+                    return '\\lim_{'+toTex(x)+' \\to '+x0+'}{'+toTex(e)+'} = '+toTex(lim);
+                }
+            };
+        };
+        sandbox.DisplayDerivative = function(e, x, n) {
+            if (null == n) n = 1;
+            const d = e.d(x, n).expand();
+            return {
+                toTex: function() {
+                    return '\\frac{\\partial'+(1 < n ? '^'+String(n) : '')+'\\left('+toTex(e)+'\\right)}{'+("string" === typeof x ? '\\partial '+x : '\\partial\\left('+toTex(x)+'\\right)')+(1 < n ? '^'+String(n) : '')+'} = '+toTex(d);
+                }
+            };
+        };
         // combinatorics
         sandbox.Tensor = Abacus.Tensor;
         sandbox.Permutation = Abacus.Permutation;
@@ -861,6 +885,33 @@ function init()
                 'Evaluate("log(0)")'
                 ]);
             break;
+            case 'limits':
+                run_session([
+                '/* limit computations */',
+                'DisplayLimit(Expr("x"), "x", 0)',
+                'DisplayLimit(Expr("1/x"), "x", "oo")',
+                'DisplayLimit(Expr("abs(x)"), "x", 0)',
+                'DisplayLimit(Expr("abs(x)/x"), "x", "0-")',
+                'DisplayLimit(Expr("abs(x)/x"), "x", "0+")',
+                'DisplayLimit(Expr("abs(x)/x"), "x", 0)',
+                'DisplayLimit(Expr("(abs(a+x)-abs(a))/x"), "x", 0)',
+                'DisplayLimit(Expr("sin(x)/x"), "x", 0)',
+                'DisplayLimit(Expr("(sin(a+x)-sin(a))/x"), "x", 0)',
+                'DisplayLimit(Expr("(sgn(a+x)-sgn(a))/x"), "x", 0)',
+                'DisplayLimit(Expr("(2^x-3^x)/x"), "x", 0)',
+                'DisplayLimit(Expr("(exp(3x)-sin(x)-cos(x)+log(1-2x))/(-1+cos(5x))"), "x", 0)'
+                ]);
+            break;
+            case 'derivatives':
+                run_session([
+                '/* derivatives */',
+                'DisplayDerivative(Expr("x"), "x")',
+                'DisplayDerivative(Expr("abs(x)"), "x")',
+                'DisplayDerivative(Expr("sin(x)"), "x", 2)',
+                'DisplayDerivative(Expr("sin(x^2+5)"), Expr("x^2+5"))',
+                'DisplayDerivative(Expr("atan(x^2+5)"), "x")'
+                ]);
+            break;
             case 'series':
                 run_session([
                 '/* power series */',
@@ -973,6 +1024,7 @@ function init()
         ,"<keyword>"                : [
                                         "Abacus", "Expr", "Poly", "Series", "PowerSeries", "Ring", "Matrix",
                                         "Evaluate", "Substitute", "Expand", "Factor", "Simplify", "Roots", "Zeros",
+                                        "DisplayLimit", "DisplayDerivative",
                                         "Tensor", "Permutation", "Combination",
                                         "Subset", "Partition", "SetPartition", "DyckWord"
                                     ]

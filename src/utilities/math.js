@@ -4935,10 +4935,6 @@ dualMath = {
     // TODO strictly numeric dual computations
     sign: function(z) {
         //return z.div(dualMath.abs(z));
-        /*if (!is_instance(z.re, Symbolic) && !is_instance(z.du, Symbolic))
-        {
-            return equ(z.re, 0) ? new Dual(Rational.Zero(), is_instance(z.du, Dual) ? dualMath.sign(z.du) : MathFn.sign(z.du)) : new Dual(is_instance(z.re, Dual) ? dualMath.sign(z.re) : MathFn.sign(z.re), Rational.Zero());
-        }*/
         return equ(z.re, 0) ? new Dual(Expr.Zero(), is_instance(z.du, Dual) ? dualMath.sign(z.du) : Expr('sgn()', [z.du])) : new Dual(is_instance(z.re, Dual) ? dualMath.sign(z.re) : Expr('sgn()', [z.re]), Expr.Zero());
     },
     abs: function(z) {

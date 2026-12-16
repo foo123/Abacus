@@ -2147,14 +2147,15 @@ Expr = Abacus.Expr = Class(Symbolic, {
         ;
         expr = expr.expand();
         if (!expr.symbols().filter(function(xi) {return x === xi;}).length) return expr; // constant
+
         // transform limit -> x0 to limit -> 0
-        if (("-inf" === x0) || (is_number(x0) && !isFinite(x0) && (0 > x0)))
+        if ((-1 < ["-inf","-Inf","-oo"].indexOf(x0)) || (is_number(x0) && !isFinite(x0) && (0 > x0)))
         {
             expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)])).expand();
             eps_plus = null;
             eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
         }
-        else if (("inf" === x0) || (is_number(x0) && !isFinite(x0) && (0 < x0)))
+        else if ((-1 < ["inf","Inf","oo","+inf","+Inf","+oo"].indexOf(x0)) || (is_number(x0) && !isFinite(x0) && (0 < x0)))
         {
             expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)])).expand();
             eps_minus = null;
@@ -2180,28 +2181,51 @@ Expr = Abacus.Expr = Class(Symbolic, {
             eps_plus = new Dual(Expr.Zero(), Expr.One());
             eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
         }
-        // compute double-sided limit -> 0 by default
+
+        // tests
+        // e=Expr("x")
+        // e.lim("x", 0) => 0 PASS
+        // e=Expr("abs(x)")
+        // e.lim("x", 0) => 0 PASS
+        // e=Expr("abs(x)/x")
+        // e.lim("x", 0) => no_limit PASS
+        // e=Expr("(abs(a+x)-abs(a))/x")
+        // e.lim("x", 0) => sgn(a) PASS
+        // e=Expr("sin(x)/x")
+        // e.lim("x", 0) => 1 PASS
+        // e=Expr("(sin(a+x)-sin(a))/x")
+        // e.lim("x", 0) => cos(a) PASS
+        // e=Expr("(sgn(a+x)-sgn(a))/x")
+        // e.lim("x", 0) => 0 PASS
         // e=Expr("(2^x-3^x)/x")
         // e.lim("x", 0) => log(2)-log(3) PASS
         // e=Expr("(exp(3x)-sin(x)-cos(x)+log(1-2x))/(-1+cos(5x))")
         // e.lim("x", 0) => -6/25 PASS
+        // e=Expr("exp(x)/x")
+        // e.lim("x", 0) => oo FAIL
+        // e=Expr("x/exp(x)")
+        // e.lim("x", "oo") => 0 FAIL
+        // e=Expr("(x^n)/exp(x)")
+        // e.lim("x", "oo") => 0 FAIL
         // e=Expr("1/(x^2)-1/(sin(x)^2)")
         // e.lim("x", 0) => -1/3 FAIL
         // e=Expr("(x+1)^{1+\\frac{1}{x}}-x^{1+\\frac{1}{x+a}}")
-        // e.lim("x", "inf") => 1 FAIL
+        // e.lim("x", "oo") => 1 FAIL
         // e=Expr("(\\frac{a^x-log(a^x)}{b^x-log(b^x)})^(\\frac{1}{x^2})")
         // e.lim("x", 0) => ?? FAIL/OUT OF MEMORY
         // e=Expr("(\\frac{exp(log(a)*x)-x*log(a)}{exp(log(b)*x)-x*log(b)})^(\\frac{1}{x^2})")
         // e.lim("x", 0) => ?? FAIL/OUT OF MEMORY
         // e=Expr("\\frac{2^(n-1) * n^(2016)}{3^n}")
-        // e.lim("n", "inf") => 0 FAIL
+        // e.lim("n", "oo") => 0 FAIL
+
+        // compute double-sided limit -> 0 by default
         order = 1;
         do {
         retry = false;
         if (null != eps_plus)
         {
             try {
-                lim_to_0_plus = realize(dualize(expr, eps_plus)).simplify();
+                lim_to_0_plus = realize(dualize(expr, eps_plus)).expand();
             } catch (err) {
                 lim_to_0_plus = "no_limit";
                 retry = true;
@@ -2210,7 +2234,7 @@ Expr = Abacus.Expr = Class(Symbolic, {
         if (null != eps_minus)
         {
             try {
-                lim_to_0_minus = realize(dualize(expr, eps_minus)).simplify();
+                lim_to_0_minus = realize(dualize(expr, eps_minus)).expand();
             } catch (err) {
                 lim_to_0_minus = "no_limit";
                 retry = true;
@@ -2220,7 +2244,8 @@ Expr = Abacus.Expr = Class(Symbolic, {
         {
             // nested duals for higher-order computation
             // a flat nth-order dual implementation instead of nested duals is more memory-efficient
-            // since nested duals compute same functions multiple times, but nested duals offer more simplicity
+            // since nested duals compute same functions multiple times
+            // but nested duals offer more simplicity and elegance
             // for limited order computations, as here, nested duals are an option
             /*
             A 0th order dual is x
@@ -2246,6 +2271,7 @@ Expr = Abacus.Expr = Class(Symbolic, {
             if (null != eps_minus) eps_minus = new Dual(eps_minus, D(eps_minus, Expr.MinusOne()));
         }
         } while (retry && (order <= 7));
+
         if (null != eps_plus && null != eps_minus)
         {
             if ("no_limit" === lim_to_0_plus || "no_limit" === lim_to_0_minus) return "no_limit";
@@ -2639,9 +2665,8 @@ Expr = Abacus.Expr = Class(Symbolic, {
         return num && den ? (true === simplified ? {num:num, den:den} : RationalFunc(num, den)) : null;
     }
     ,toString: function(type) {
-        var self = this, ast = self.ast,
-            op = ast.op, arg = ast.arg,
-            str, str2, sign, sign2, _str,
+        var self = this, e, ast, op, arg,
+            str, str2, sign, sign2, a1, a2, _str,
             Arithmetic = Abacus.Arithmetic;
 
         type = String(type || '').toLowerCase();
@@ -2653,6 +2678,10 @@ Expr = Abacus.Expr = Class(Symbolic, {
         }*/
         if (null == self._str)
         {
+            e = simplify_trivial(self);
+            ast = e.ast;
+            op = ast.op;
+            arg = ast.arg;
             if ('' === op)
             {
                 // symbol or number
@@ -2730,25 +2759,30 @@ Expr = Abacus.Expr = Class(Symbolic, {
                     }
                     else if ('/' === op)
                     {
-                        str = trim(arg[0].toString());
-                        str2 = trim(arg[1].toString());
+                        a1 = arg[0]; a2 = arg[1];
+                        str = trim(a1.toString());
+                        str2 = trim(a2.toString());
                         sign = '';
                         if ('-' === str.charAt(0) && '-' === str2.charAt(0))
                         {
-                            str = trim(expr_reverse_sign(arg[0]).toString());
-                            str2 = trim(expr_reverse_sign(arg[1]).toString());
+                            a1 = expr_reverse_sign(a1);
+                            a2 = expr_reverse_sign(a2);
+                            str = trim(a1.toString());
+                            str2 = trim(a2.toString());
                         }
                         else if ('-' !== str.charAt(0) && '-' === str2.charAt(0))
                         {
                             sign = '-';
-                            str2 = trim(expr_reverse_sign(arg[1]).toString());
+                            a2 = expr_reverse_sign(a2);
+                            str2 = trim(a2.toString());
                         }
                         else if ('-' === str.charAt(0) && '-' !== str2.charAt(0))
                         {
                             sign = '-';
-                            str = trim(expr_reverse_sign(arg[0]).toString());
+                            a1 = expr_reverse_sign(a1);
+                            str = trim(a1.toString());
                         }
-                        self._str = sign + (('1' === str2) || ('0' === str) ? str : ((!needs_parentheses(arg[0]) ? str : ('(' + str + ')')) + '/' + (!needs_parentheses(arg[1]) ? str2 : ('(' + str2 + ')'))));
+                        self._str = sign + ('0' === str ? str : ('1' === str2 ? ('' === sign || !needs_parentheses(a1) ? str : ('(' + str + ')')) : ((!needs_parentheses(a1) ? str : ('(' + str + ')')) + '/' + (!needs_parentheses(a2) ? str2 : ('(' + str2 + ')')))));
                     }
                     else if (('+' === op) || ('-' === op) || ('*' === op))
                     {
@@ -2815,11 +2849,15 @@ Expr = Abacus.Expr = Class(Symbolic, {
         return self._str;
     }
     ,toTex: function() {
-        var self = this, ast = self.ast, op = ast.op, arg = ast.arg,
-            Arithmetic = Abacus.Arithmetic, tex, tex2, sign, sign2;
+        var self = this, e, ast, op, arg,
+            Arithmetic = Abacus.Arithmetic, tex, tex2, sign, sign2, a1, a2;
 
         if (null == self._tex)
         {
+            e = simplify_trivial(self);
+            ast = e.ast;
+            op = ast.op;
+            arg = ast.arg;
             if ('' === op)
             {
                 // symbol or number
@@ -2902,25 +2940,30 @@ Expr = Abacus.Expr = Class(Symbolic, {
                     }
                     else if ('/' === op)
                     {
-                        tex = trim(arg[0].toTex());
-                        tex2 = trim(arg[1].toTex());
+                        a1 = arg[0]; a2 = arg[1];
+                        tex = trim(a1.toTex());
+                        tex2 = trim(a2.toTex());
                         sign = '';
                         if ('-' === tex.charAt(0) && '-' === tex2.charAt(0))
                         {
-                            tex = trim(expr_reverse_sign(arg[0]).toTex());
-                            tex2 = trim(expr_reverse_sign(arg[1]).toTex());
+                            a1 = expr_reverse_sign(a1);
+                            a2 = expr_reverse_sign(a2);
+                            tex = trim(a1.toTex());
+                            tex2 = trim(a2.toTex());
                         }
                         else if ('-' !== tex.charAt(0) && '-' === tex2.charAt(0))
                         {
                             sign = '-';
-                            tex2 = trim(expr_reverse_sign(arg[1]).toTex());
+                            a2 = expr_reverse_sign(a2);
+                            tex2 = trim(a2.toTex());
                         }
                         else if ('-' === tex.charAt(0) && '-' !== tex2.charAt(0))
                         {
                             sign = '-';
-                            tex = trim(expr_reverse_sign(arg[0]).toTex());
+                            a1 = expr_reverse_sign(a1);
+                            tex = trim(a1.toTex());
                         }
-                        self._tex = sign + (('1' === tex2) || ('0' === tex) ? tex : ('\\frac{' + tex + '}{' + tex2 + '}'));
+                        self._tex = sign + ('0' === tex ? tex : ('1' === tex2 ? ('' === sign || !needs_parentheses(a1, true) ? tex : ('\\left(' + tex + '\\right)')) : ('\\frac{' + tex + '}{' + tex2 + '}')));
                     }
                     else if (('+' === op) || ('-' === op) || ('*' === op))
                     {
@@ -3369,6 +3412,41 @@ function restore_re(expr)
     {
         if (expr.isConst() && expr.c().isReal()) expr = Expr('/', [Expr('', expr.c().real().num), Expr('', expr.c().real().den)]);
         else expr = Expr('/', [expr, Expr.One()]);
+    }
+    return expr;
+}
+function simplify_trivial(expr)
+{
+    var arg;
+    if ('^' === expr.ast.op)
+    {
+        arg = expr.ast.arg.map(simplify_trivial);
+        if ('num' === arg[1].ast.type && arg[1].ast.arg.equ(1)) expr = arg[0];
+        else expr = Expr(expr.ast.op, arg);
+    }
+    else if ('/' === expr.ast.op)
+    {
+        arg = expr.ast.arg.map(simplify_trivial);
+        if ('num' === arg[1].ast.type && arg[1].ast.arg.equ(1)) expr = arg[0];
+        else expr = Expr(expr.ast.op, arg);
+    }
+    else if ('*' === expr.ast.op)
+    {
+        arg = expr.ast.arg.map(simplify_trivial).filter(function(e) {return !('num' === e.ast.type && e.ast.arg.equ(1));});
+        if (!arg.length) expr = Expr.One();
+        else if (1 === arg.length) expr = arg[0];
+        else expr = Expr(expr.ast.op, arg);
+    }
+    else if ('-' === expr.ast.op || '+' === expr.ast.op)
+    {
+        arg = expr.ast.arg.map(simplify_trivial).map(function(arg, i) {return '-' === expr.ast.op && 0 < i ? expr_reverse_sign(arg) : arg;}).filter(function(e) {return !('num' === e.ast.type && e.ast.arg.equ(0));});
+        if (!arg.length) expr = Expr.Zero();
+        else if (1 === arg.length) expr = arg[0];
+        else expr = Expr('+', arg);
+    }
+    else if ('expr' === expr.ast.type)
+    {
+        expr = Expr(expr.ast.op, expr.ast.arg.map(simplify_trivial));
     }
     return expr;
 }
@@ -4098,7 +4176,7 @@ function expr_is_const(expr, strict, not_exact)
 }
 function needs_parentheses(expr, is_tex, in_pow)
 {
-    return (in_pow && ('^' === expr.ast.op)) || (expr.isSimple() && expr.isConst() && !expr.c().isReal() && !expr.c().isImag()) || !(('()' === expr.ast.op.slice(-2)) || (expr.isSimple() && ((expr.c().isReal() && expr.c().real().isInt()) || (expr.c().isImag() && expr.c().imag().isInt()))) || (('^' === expr.ast.op) && expr.ast.arg[0].isSimple() && (('' === expr.ast.arg[1].ast.op) && expr.ast.arg[1].isInt() || is_tex)) || (!in_pow && is_tex && ('/' === expr.ast.op)));
+    return /*(-1 < ['+','-'].indexOf(expr.ast.op)) ||*/ (in_pow && ('^' === expr.ast.op)) || (expr.isSimple() && expr.isConst() && !expr.c().isReal() && !expr.c().isImag()) || !(('()' === expr.ast.op.slice(-2)) || (expr.isSimple() && ((expr.c().isReal() && expr.c().real().isInt()) || (expr.c().isImag() && expr.c().imag().isInt()))) || (('^' === expr.ast.op) && expr.ast.arg[0].isSimple() && (('' === expr.ast.arg[1].ast.op) && expr.ast.arg[1].isInt() || is_tex)) || (!in_pow && is_tex && ('/' === expr.ast.op)));
 }
 
 // convenience methods

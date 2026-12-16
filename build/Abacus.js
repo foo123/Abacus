@@ -2,13 +2,13 @@
 *
 *   Abacus
 *   Computer Algebra and Symbolic Computations System for Combinatorics and Algebraic Number Theory for JavaScript
-*   @version: 2.0.0 (2026-12-05 22:04:50)
+*   @version: 2.0.0 (2026-12-16 11:37:25)
 *   https://github.com/foo123/Abacus
 **//**
 *
 *   Abacus
 *   Computer Algebra and Symbolic Computations System for Combinatorics and Algebraic Number Theory for JavaScript
-*   @version: 2.0.0 (2026-12-05 22:04:50)
+*   @version: 2.0.0 (2026-12-16 11:37:25)
 *   https://github.com/foo123/Abacus
 **/
 !function(root, name, factory){
@@ -53,6 +53,7 @@ var  Abacus = {VERSION: "2.0.0"}
     ,Integer, IntegerMod
     ,Rational, Fractional, Float
     ,Complex, ComplexFloat
+    ,Dual
 
     // symbolics
     ,Symbolic
@@ -1965,11 +1966,15 @@ function muln(p, a)
 function add$(a, b)
 {
     var A = Abacus.Arithmetic;
+    if (is_instance(a, Dual)) return a.add(b);
+    else if (is_instance(b, Dual)) return b.add(a);
     return is_instance(a, INumber) ? a.add(b) : (is_instance(b, INumber) ? b.add(a) : (is_number(a) && is_number(b) ? a+b : A.add(A.num(a), b)));
 }
 function sub$(a, b)
 {
     var A = Abacus.Arithmetic;
+    if (is_instance(a, Dual)) return a.sub(b);
+    else if (is_instance(b, Dual)) return (new Dual(a)).sub(b);
     return is_instance(a, INumber) ? a.sub(b) : (is_instance(b, INumber) ? b.neg().add(a) : (is_number(a) && is_number(b) ? a-b : A.sub(A.num(a), b)));
 }
 function neg$(a)
@@ -1980,16 +1985,22 @@ function neg$(a)
 function mul$(a, b)
 {
     var A = Abacus.Arithmetic;
+    if (is_instance(a, Dual)) return a.mul(b);
+    else if (is_instance(b, Dual)) return (new Dual(a)).mul(b);
     return is_instance(a, INumber) ? a.mul(b) : (is_instance(b, INumber) ? b.mul(a) : (is_number(a) && is_number(b) ? a*b : A.mul(A.num(a), b)));
 }
 function div$(a, b)
 {
     var A = Abacus.Arithmetic;
+    if (is_instance(a, Dual)) return a.div(b);
+    else if (is_instance(b, Dual)) return (new Dual(a)).div(b);
     return is_instance(a, INumber) ? a.div(b) : (is_instance(b, INumber) ? b[CLASS].cast(a).div(b) : (is_number(a) && is_number(b) ? a/b : A.div(A.num(a), b)));
 }
 function pow$(a, b)
 {
     var A = Abacus.Arithmetic;
+    if (is_instance(a, Dual)) return dualMath.pow(a, is_instance(b, Dual) ? b : new Dual(b));
+    else if (is_instance(b, Dual)) return dualMath.pow(new Dual(a), b);
     return is_instance(a, INumber) ? a.pow(b) : (is_instance(b, INumber) ? b[CLASS].cast(a).pow(b) : A.pow(A.num(a), b));
 }
 function sum(x, i0, i1, ik)
@@ -6742,7 +6753,9 @@ function _c(x)
 {
     return is_instance(x, ComplexFloat) ? x : new ComplexFloat(x);
 }
-var realMath, complexMath,
+var realMath,
+    complexMath,
+    dualMath,
     PI = stdMath.PI,
     E = stdMath.E,
     zE = null,
@@ -6866,6 +6879,81 @@ complexMath = {
         return complexMath.log(z.add(I).div(z.neg().add(1))).div(2);
     }
 };
+dualMath = {
+    // TODO strictly numeric dual computations
+    sign: function(z) {
+        //return z.div(dualMath.abs(z));
+        return equ(z.re, 0) ? new Dual(Expr.Zero(), is_instance(z.du, Dual) ? dualMath.sign(z.du) : Expr('sgn()', [z.du])) : new Dual(is_instance(z.re, Dual) ? dualMath.sign(z.re) : Expr('sgn()', [z.re]), Expr.Zero());
+    },
+    abs: function(z) {
+        return equ(z.re, 0) ? new Dual(Expr.Zero(), is_instance(z.du, Dual) ? dualMath.abs(z.du) : Expr('abs()', [z.du])) : new Dual(is_instance(z.re, Dual) ? dualMath.abs(z.re) : Expr('abs()', [z.re]), mul$(is_instance(z.re, Dual) ? dualMath.sign(z.re) : Expr('sgn()', [z.re]), z.du));
+    },
+    pow: function(z, w) {
+        var zr = z.re, wr = w.re;
+        if (equ(zr, 0))
+        {
+            if (equ(wr, 0)) throw new Error('Division by zero in pow in Abacus.Dual!');
+            return new Dual(Expr.Zero(), Expr.Zero());
+        }
+        if (is_instance(zr, Dual) || is_instance(wr, Dual))
+        {
+            if (!is_instance(wr, Dual)) wr = new Dual(wr, Expr.Zero());
+            if (!is_instance(zr, Dual)) zr = new Dual(zr, Expr.Zero());
+        }
+        return new Dual(is_instance(zr, Dual) ? dualMath.pow(zr, wr) : Expr('^', [zr, wr]), mul$(is_instance(zr, Dual) ? dualMath.pow(zr, wr) : Expr('^', [zr, wr]), add$(div$(mul$(wr, z.du), zr), mul$(is_instance(zr, Dual) ? dualMath.log(zr) : Expr('log()', [zr]), w.du))));
+    },
+    exp: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.exp(z.re) : Expr('exp()', [z.re]), mul$(is_instance(z.re, Dual) ? dualMath.exp(z.re) : Expr('exp()', [z.re]), z.du));
+    },
+    log: function(z) {
+        return equ(z.re, 0) ? new Dual(Expr.Zero(), is_instance(z.du, Dual) ? dualMath.log(z.du) : Expr('log()', [z.du])) : new Dual(is_instance(z.re, Dual) ? dualMath.log(z.re) : Expr('log()', [z.re]), div$(z.du, z.re));
+    },
+    log10: function(z) {
+        return dualMath.log(z).div(LOG_10);
+    },
+    log2: function(z) {
+        return dualMath.log(z).div(LOG_2);
+    },
+    sqrt: function(z) {
+        return dualMath.pow(z, new Dual(Expr('', new Rational(1, 2)), Expr.Zero()));
+    },
+    sin: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.sin(z.re) : Expr('sin()', [z.re]), mul$(is_instance(z.re, Dual) ? dualMath.cos(z.re) : Expr('cos()', [z.re]), z.du));
+    },
+    cos: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.cos(z.re) : Expr('cos()', [z.re]), neg$(mul$(is_instance(z.re, Dual) ? dualMath.sin(z.re) : Expr('sin()', [z.re]), z.du)));
+    },
+    tan: function(z) {
+        return dualMath.sin(z).div(dualMath.cos(z));
+    },
+    sinh: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.sinh(z.re) : Expr('sinh()', [z.re]), mul$(is_instance(z.re, Dual) ? dualMath.cosh(z.re) : Expr('cosh()', [z.re]), z.du));
+    },
+    cosh: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.cosh(z.re) : Expr('cosh()', [z.re]), mul$(is_instance(z.re, Dual) ? dualMath.sinh(z.re) : Expr('sinh()', [z.re]), z.du));
+    },
+    tanh: function(z) {
+        return dualMath.sinh(z).div(dualMath.cosh(z));
+    },
+    asin: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.asin(z.re) : Expr('asin()', [z.re]), div$(z.du, is_instance(z.re, Dual) ? dualMath.sqrt(sub$(Dual.One(), pow$(z.re, 2))) : Expr('^', [Expr('-', [Expr.One(), Expr('^', [z.re, 2])]), Rational(1, 2)])));
+    },
+    acos: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.acos(z.re) : Expr('acos()', [z.re]), div$(neg$(z.du), is_instance(z.re, Dual) ? dualMath.sqrt(sub$(Dual.One(), pow$(z.re, 2))) : Expr('^', [Expr('-', [Expr.One(), Expr('^', [z.re, 2])]), Rational(1, 2)])));
+    },
+    atan: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.atan(z.re) : Expr('atan()', [z.re]), div$(z.du, is_instance(z.re, Dual) ? add$(Dual.One(), pow$(z.re, 2)) : Expr('+', [Expr.One(), Expr('^', [z.re, 2])])));
+    },
+    asinh: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.asinh(z.re) : Expr('asinh()', [z.re]), div$(z.du, is_instance(z.re, Dual) ? dualMath.sqrt(add$(Dual.One(), pow$(z.re, 2))) : Expr('^', [Expr('+', [Expr.One(), Expr('^', [z.re, 2])]), Rational(1, 2)])));
+    },
+    acosh: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.acosh(z.re) : Expr('acosh()', [z.re]), div$(z.du, is_instance(z.re, Dual) ? dualMath.sqrt(sub$(pow$(z.re, 2), Dual.One())) : Expr('^', [Expr('-', [Expr('^', [z.re, 2]), Expr.One()]), Rational(1, 2)])));
+    },
+    atanh: function(z) {
+        return new Dual(is_instance(z.re, Dual) ? dualMath.atanh(z.re) : Expr('atanh()', [z.re]), div$(z.du, is_instance(z.re, Dual) ? sub$(Dual.One(), pow$(z.re, 2)) : Expr('-', [Expr.One(), Expr('^', [z.re, 2])])));
+    }
+};
 var MathFn = Abacus.Math.fn = {};
 FNs.forEach(function(f) {
     if ('mod' === f)
@@ -6887,6 +6975,7 @@ FNs.forEach(function(f) {
         };
     }
 });
+MathFn.$dual = dualMath;
 function apply_(fn)
 {
     return function(/*args*/) {
@@ -7413,6 +7502,9 @@ INUMBER = {
     ,imag: function() {
         return 0;
     }
+    ,dual: function() {
+        return 0;
+    }
     ,conj: function() {
         return this;
     }
@@ -7509,6 +7601,9 @@ Numeric = Class(INumber, {
     ,imag: function() {
         return this[CLASS].Zero();
     }
+    ,dual: function() {
+        return this[CLASS].Zero();
+    }
     ,d: function() {
         return this[CLASS].Zero();
     }
@@ -7555,6 +7650,9 @@ Symbolic = Class(INumber, {
         return this;
     }
     ,imag: function() {
+        return this[CLASS].Zero();
+    }
+    ,dual: function() {
         return this[CLASS].Zero();
     }
 
@@ -11100,6 +11198,220 @@ ComplexFloat = Abacus.ComplexFloat = Class(Complex, {
 ComplexFloat.cast = typecast([ComplexFloat], function(a) {
     return is_string(a) ? ComplexFloat.fromString(a) : new ComplexFloat(a);
 });
+// Abacus.Dual represents a dual number with numeric or symbolic parts
+// duals can be nested as parts of other duals
+Dual = Abacus.Dual = Class(Numeric, {
+
+    constructor: function Dual(real, dual) {
+        var self = this;
+        if (!is_instance(self, Dual)) return new Dual(real, dual);
+
+        if (null == real) real = Rational.Zero();
+        if (null == dual) dual = Rational.Zero();
+
+
+        self.re = real;
+        self.du = dual;
+
+        def(self, 'num', {
+            get: function() {
+                return self;
+            },
+            set: NOP,
+            enumerable: true,
+            configurable: false
+        });
+        def(self, 'den', {
+            get: function() {
+                return Dual.One();
+            },
+            set: NOP,
+            enumerable: true,
+            configurable: false
+        });
+    }
+
+    ,__static__: {
+         Symbol: '\\varepsilon'
+
+        ,hasInverse: function() {
+            return true;
+        }
+
+        ,Zero: function() {
+            return new Dual(Rational.Zero(), Rational.Zero());
+        }
+        ,One: function() {
+            return new Dual(Rational.One(), Rational.Zero());
+        }
+        ,MinusOne: function() {
+            return new Dual(Rational.MinusOne(), Rational.Zero());
+        }
+        ,Eps: function() {
+            return new Dual(Rational.Zero(), Rational.One());
+        }
+        ,MinusEps: function() {
+            return new Dual(Rational.Zero(), Rational.MinusOne());
+        }
+    }
+
+    ,re: null
+    ,du: null
+    ,_n: null
+    ,_i: null
+    ,_c: null
+    ,_str: null
+    ,_tex: null
+
+    ,dispose: function() {
+        var self = this;
+        if (self._n && (self === self._n._n))
+        {
+            self._n._n = null;
+        }
+        if (self._i && (self === self._i._i))
+        {
+            self._i._i = null;
+        }
+        if (self._c && (self === self._c._c))
+        {
+            self._c._c = null;
+        }
+        self.re = null;
+        self.du = null;
+        self._n = null;
+        self._i = null;
+        self._c = null;
+        self._str = null;
+        self._tex = null;
+        return self;
+    }
+
+    ,isReal: function() {
+        return equ(this.du, 0);
+    }
+    ,isEps: function() {
+        return equ(this.re, 0) && !equ(this.du, 0);
+    }
+
+    ,equ: function(other) {
+        var self = this;
+        return is_instance(other, Dual) ? equ(self.re, other.re) && equ(self.du, other.du) : equ(self.re, other) && equ(self.du, 0);
+    }
+    ,gt: function(other) {
+        var self = this;
+        return is_instance(other, Dual) ? gt(self.re, other.re) : gt(self.re, other);
+    }
+    ,gte: function(other) {
+        var self = this;
+        return is_instance(other, Dual) ? gte(self.re, other.re) : gte(self.re, other);
+    }
+    ,lt: function(other) {
+        var self = this;
+        return is_instance(other, Dual) ? lt(self.re, other.re) : lt(self.re, other);
+    }
+    ,lte: function(other) {
+        var self = this;
+        return is_instance(other, Dual) ? lte(self.re, other.re) : lte(self.re, other);
+    }
+
+    ,real: function() {
+        return this.re;
+    }
+    ,dual: function() {
+        return this.du;
+    }
+    ,neg: function() {
+        var self = this;
+        if (null == self._n)
+        {
+            self._n = Dual(neg$(self.re), neg$(self.du));
+            self._n._n = self;
+        }
+        return self._n;
+    }
+    ,conj: function() {
+        var self = this;
+        if (null == self._c)
+        {
+            self._c = Dual(self.re, neg$(self.du));
+            self._c._c = self;
+        }
+        return self._c;
+    }
+    ,rev: function() {
+        var self = this;
+        return Dual(self.du, self.re);
+    }
+    ,inv: function() {
+        var self = this;
+        if (null == self._i)
+        {
+            if (equ(self.re, 0)) throw new Error('Division by zero in inverse in Abacus.Dual!');
+            self._i = Dual(div$(Rational.One(), self.re), neg$(div$(self.du, mul$(self.re, self.re))));
+            self._i._i = self;
+        }
+        return self._i;
+    }
+
+    ,add: function(other) {
+        var self = this;
+        if (is_instance(other, Dual)) return Dual(add$(self.re, other.re), add$(self.du, other.du));
+        return Dual(add$(self.re, other), self.du);
+    }
+    ,sub: function(other) {
+        var self = this;
+        if (is_instance(other, Dual)) return Dual(sub$(self.re, other.re), sub$(self.du, other.du));
+        return Dual(sub$(self.re, other), self.du);
+    }
+    ,mul: function(other) {
+        var self = this;
+        if (is_instance(other, Dual)) return Dual(mul$(self.re, other.re), add$(mul$(self.du, other.re), mul$(self.re, other.du)));
+        return Dual(mul$(self.re, other), mul$(self.du, other));
+    }
+    ,div: function(other) {
+        var self = this;
+        if (is_instance(other, Dual))
+        {
+            if (other.isEps() && equ(self.re, 0)) return Dual(div$(self.du, other.du), Rational.Zero());
+            else if (equ(other.re, 0)) throw new Error('Division by zero in div in Abacus.Dual!');
+            return Dual(div$(self.re, other.re), div$(sub$(mul$(self.du, other.re), mul$(self.re, other.du)), mul$(other.re, other.re)));
+        }
+        if (equ(other, 0)) throw new Error('Division by zero in div in Abacus.Dual!');
+        return Dual(div$(self.re, other), div$(self.du, other));
+    }
+    ,divides: function(other) {
+        return !equ(this.re, 0) || (!equ(this.du, 0) && is_instance(other, Dual) && equ(other.re, 0));
+    }
+
+    ,tuple: function() {
+        return [this.re, this.du];
+    }
+    ,valueOf: function() {
+        return this.re.valueOf();
+    }
+    ,toExpr: function(level) {
+        var self = this;
+        if (null == level)
+        {
+            level = is_instance(self.re, Dual) || is_instance(self.du, Dual) ? 0 : null;
+        }
+        return Expr('+', [is_instance(self.re, Dual) ? self.re.toExpr(level+1) : to_expr(self.re), Expr('*', [is_instance(self.du, Dual) ? self.du.toExpr(level+1) : to_expr(self.du), Expr('', Dual.Symbol/*+(null != level ? '_'+String(level) : '')*/)])]);
+    }
+    ,toString: function() {
+        var self = this;
+        if (null == self._str) self._str = self.toExpr().toString();
+        return self._str;
+    }
+    ,toTex: function() {
+        var self = this;
+        if (null == self._tex) self._tex = self.toExpr().toTex();
+        return self._tex;
+    }
+    ,toDec: function() {
+        return this.toString();
+    }
+});
 // Abacus.Expr, represents symbolic algebraic expressions
 Expr = Abacus.Expr = Class(Symbolic, {
 
@@ -11274,13 +11586,22 @@ Expr = Abacus.Expr = Class(Symbolic, {
                 inv: 'cos()',
                 fn: apply_('acos')
              }
+             ,'arccos()': {
+                alias: 'acos()'
+             }
              ,'asin()': {
                 inv: 'sin()',
                 fn: apply_('asin')
              }
+             ,'arcsin()': {
+                alias: 'asin()'
+             }
              ,'atan()': {
                 inv: 'tan()',
                 fn: apply_('atan')
+             }
+             ,'arctan()': {
+                alias: 'atan()'
              }
              ,'cosh()': {
                 exact: function(args) {return args[0].equ(0);},
@@ -11301,13 +11622,22 @@ Expr = Abacus.Expr = Class(Symbolic, {
                 inv: 'cosh()',
                 fn: apply_('acosh')
              }
+             ,'arccosh()': {
+                alias: 'acosh()'
+             }
              ,'asinh()': {
                 inv: 'sinh()',
                 fn: apply_('asinh')
              }
+             ,'arcsinh()': {
+                alias: 'asinh()'
+             }
              ,'atanh()': {
                 inv: 'tanh()',
                 fn: apply_('atanh')
+             }
+             ,'arctanh()': {
+                alias: 'atanh()'
              }
              ,'sqrt()': {
                 fn: apply_('sqrt')
@@ -12044,10 +12374,10 @@ Expr = Abacus.Expr = Class(Symbolic, {
                     {
                         // function
                         m = match[1].toLowerCase() + '()';
-                        if (-1 !== m.indexOf('_{')) m = m.split('_{').join('_');
-                        if ('}' === m.slice(-1)) m = m.slice(0, -1);
+                        if (-1 !== m.indexOf('_{')) m = m.split('_{').join('_').split('}').join('');
                         if (HAS.call(Expr.FN, m))
                         {
+                            if (Expr.FN[m].alias) m = Expr.FN[m].alias;
                             s = s.slice(match[0].length);
                             i += match[0].length;
                             arg = [];
@@ -13180,11 +13510,189 @@ Expr = Abacus.Expr = Class(Symbolic, {
         }
         return self;
     }
-    /*,lim: function(x, x0) {
+    ,lim: function(x, x0) {
         // compute limit as x -> x0
-        // TODO
-        return x0;
-    }*/
+        x = String(x || "x");
+        var expr = this,
+            retry = false,
+            order = 1,
+            eps_plus = null,
+            eps_minus = null,
+            lim_to_0_plus,
+            lim_to_0_minus,
+            dualize = function dualize(expr, eps) {
+                var op = expr.ast.op, arg = expr.ast.arg;
+                if ('' === op)
+                {
+                    return x === arg ? eps : new Dual(expr, Expr.Zero());
+                }
+                else
+                {
+                    arg = arg.map(function(arg) {return dualize(arg, eps);});
+                    switch (op)
+                    {
+                        case '^':
+                            return dualMath.pow(arg[0], arg[1]);
+                        case '/':
+                            return div$(arg[0], arg[1]);
+                        case '*':
+                            return product_(arg);
+                        case '-':
+                            arg = arg.map(function(arg, i) {return 0 < i ? neg$(arg) : arg;});
+                        case '+':
+                            return sum_(arg);
+                        case 'sgn()':
+                            return dualMath.sign(arg[0]);
+                        default:
+                            if ('()' === op.slice(-2) && HAS.call(dualMath, op.slice(0, -2))) return dualMath[op.slice(0, -2)].apply(null, arg);
+                            throw "invalid op";
+                    }
+                }
+            },
+            realize = function realize(expr) {
+                if (is_instance(expr, Dual)) return realize(expr.real());
+                return expr;
+            },
+            D = function D(shape, val) {
+                // D(Dual(0,1), 1) => Dual(1,0)
+                // D(Dual(Dual(0,1),Dual(1,0)), 1) => Dual(Dual(1,0),Dual(0,0))
+                return is_instance(shape, Dual) ? new Dual(D(shape.re, val), D(shape.du, Expr.Zero())) : val;
+            }
+        ;
+        expr = expr.expand();
+        if (!expr.symbols().filter(function(xi) {return x === xi;}).length) return expr; // constant
+
+        // transform limit -> x0 to limit -> 0
+        if ((-1 < ["-inf","-Inf","-oo"].indexOf(x0)) || (is_number(x0) && !isFinite(x0) && (0 > x0)))
+        {
+            expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)])).expand();
+            eps_plus = null;
+            eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
+        }
+        else if ((-1 < ["inf","Inf","oo","+inf","+Inf","+oo"].indexOf(x0)) || (is_number(x0) && !isFinite(x0) && (0 < x0)))
+        {
+            expr = expr.substitute(x, Expr('/', [Expr.One(), Expr('', x)])).expand();
+            eps_minus = null;
+            eps_plus = new Dual(Expr.Zero(), Expr.One());
+        }
+        else if ("0-" === x0)
+        {
+            eps_plus = null;
+            eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
+        }
+        else if ("0+" === x0)
+        {
+            eps_minus = null;
+            eps_plus = new Dual(Expr.Zero(), Expr.One());
+        }
+        else
+        {
+            //x0 = x0 || 0;
+            if (is_number(x0) || Abacus.Arithmetic.isNumber(x0) || is_instance(x0, [Numeric, Symbolic]))
+            {
+                expr = expr.substitute(x, Expr('+', [Expr('', x), to_expr(x0)]), true).expand();
+            }
+            eps_plus = new Dual(Expr.Zero(), Expr.One());
+            eps_minus = new Dual(Expr.Zero(), Expr.MinusOne());
+        }
+
+        // tests
+        // e=Expr("x")
+        // e.lim("x", 0) => 0 PASS
+        // e=Expr("abs(x)")
+        // e.lim("x", 0) => 0 PASS
+        // e=Expr("abs(x)/x")
+        // e.lim("x", 0) => no_limit PASS
+        // e=Expr("(abs(a+x)-abs(a))/x")
+        // e.lim("x", 0) => sgn(a) PASS
+        // e=Expr("sin(x)/x")
+        // e.lim("x", 0) => 1 PASS
+        // e=Expr("(sin(a+x)-sin(a))/x")
+        // e.lim("x", 0) => cos(a) PASS
+        // e=Expr("(sgn(a+x)-sgn(a))/x")
+        // e.lim("x", 0) => 0 PASS
+        // e=Expr("(2^x-3^x)/x")
+        // e.lim("x", 0) => log(2)-log(3) PASS
+        // e=Expr("(exp(3x)-sin(x)-cos(x)+log(1-2x))/(-1+cos(5x))")
+        // e.lim("x", 0) => -6/25 PASS
+        // e=Expr("exp(x)/x")
+        // e.lim("x", 0) => oo FAIL
+        // e=Expr("x/exp(x)")
+        // e.lim("x", "oo") => 0 FAIL
+        // e=Expr("(x^n)/exp(x)")
+        // e.lim("x", "oo") => 0 FAIL
+        // e=Expr("1/(x^2)-1/(sin(x)^2)")
+        // e.lim("x", 0) => -1/3 FAIL
+        // e=Expr("(x+1)^{1+\\frac{1}{x}}-x^{1+\\frac{1}{x+a}}")
+        // e.lim("x", "oo") => 1 FAIL
+        // e=Expr("(\\frac{a^x-log(a^x)}{b^x-log(b^x)})^(\\frac{1}{x^2})")
+        // e.lim("x", 0) => ?? FAIL/OUT OF MEMORY
+        // e=Expr("(\\frac{exp(log(a)*x)-x*log(a)}{exp(log(b)*x)-x*log(b)})^(\\frac{1}{x^2})")
+        // e.lim("x", 0) => ?? FAIL/OUT OF MEMORY
+        // e=Expr("\\frac{2^(n-1) * n^(2016)}{3^n}")
+        // e.lim("n", "oo") => 0 FAIL
+
+        // compute double-sided limit -> 0 by default
+        order = 1;
+        do {
+        retry = false;
+        if (null != eps_plus)
+        {
+            try {
+                lim_to_0_plus = realize(dualize(expr, eps_plus)).expand();
+            } catch (err) {
+                lim_to_0_plus = "no_limit";
+                retry = true;
+            }
+        }
+        if (null != eps_minus)
+        {
+            try {
+                lim_to_0_minus = realize(dualize(expr, eps_minus)).expand();
+            } catch (err) {
+                lim_to_0_minus = "no_limit";
+                retry = true;
+            }
+        }
+        if (retry)
+        {
+            // nested duals for higher-order computation
+            // a flat nth-order dual implementation instead of nested duals is more memory-efficient
+            // since nested duals compute same functions multiple times
+            // but nested duals offer more simplicity and elegance
+            // for limited order computations, as here, nested duals are an option
+            /*
+            A 0th order dual is x
+            A 1st order dual is x+e1
+            A 2nd order dual is (x+e1)+(1+0e1)e2
+            A 3rd order dual is (x+e1)+(1+0e1)e2+((1+0e1)+(0+0e1)e2)e3
+            An nth order dual is ..etc
+            eg f(x) = x^2
+            ==> f(x+e1) = (x+e1)^2 = x^2 + 2xe1 + 0
+            ==> f((x+e1)+(1+0e1)e2) = ((x+e1)+(1+0e1)e2)^2 = (x+e1)^2 + 2(x+e1)e2 + 0 = x^2 + 2xe1 + 2xe2 + 2e1e2 CORRECT
+            Alternatively
+            A 0th order dual is x+0
+            A 1st order dual is x+e1
+            A 2nd order dual is (x+e1)+(0+e1)e2
+            A 3rd order dual is (x+e1)+(0+e1)e2+((0+0e1)+(0+e1)e2)e3
+            An nth order dual is ..etc
+            eg f(x) = x^2
+            ==> f(x+e1) = (x+e1)^2 = x^2 + 2xe1 + 0
+            ==> f((x+e1)+(0+e1)e2) = ((x+e1)+(0+e1)e2)^2 = (x+e1)^2 + 2(x+e1)e1e2 + 0 = x^2 + 2xe1 + 2xe1e2 + 0 WRONG
+            */
+            ++order;
+            if (null != eps_plus) eps_plus = new Dual(eps_plus, D(eps_plus, Expr.One()));
+            if (null != eps_minus) eps_minus = new Dual(eps_minus, D(eps_minus, Expr.MinusOne()));
+        }
+        } while (retry && (order <= 7));
+
+        if (null != eps_plus && null != eps_minus)
+        {
+            if ("no_limit" === lim_to_0_plus || "no_limit" === lim_to_0_minus) return "no_limit";
+            return lim_to_0_plus.equ(lim_to_0_minus) ? lim_to_0_plus : "no_limit";
+        }
+        return null != eps_minus ? lim_to_0_minus : lim_to_0_plus;
+    }
     ,d: function(e, n) {
         // nth order formal derivative with respect to expr/symbol e
         var df = this, x;
@@ -13231,7 +13739,7 @@ Expr = Abacus.Expr = Class(Symbolic, {
             {
                 if (('sym' === ast.type) && HAS.call(symbolValue, ast.arg))
                 {
-                    expr = Expr('', is_instance(symbolValue[ast.arg], [Float, Rational, Complex]) ? symbolValue[ast.arg] : Rational.cast(symbolValue[ast.arg] || 0));
+                    expr = Expr('', is_instance(symbolValue[ast.arg], [Float, Rational, Complex, Dual]) ? symbolValue[ast.arg] : Rational.cast(symbolValue[ast.arg] || 0));
                 }
                 else //if ('num' === ast.type)
                 {
@@ -13252,7 +13760,7 @@ Expr = Abacus.Expr = Class(Symbolic, {
             {
                 if ('sym' === ast.type)
                 {
-                    val = is_instance(symbolValue[ast.arg], [Float, Rational, Complex]) ? symbolValue[ast.arg] : Rational.cast(symbolValue[ast.arg] || 0);
+                    val = is_instance(symbolValue[ast.arg], [Float, Rational, Complex, Dual]) ? symbolValue[ast.arg] : Rational.cast(symbolValue[ast.arg] || 0);
                 }
                 else //if ('num' === ast.type)
                 {
@@ -13266,6 +13774,10 @@ Expr = Abacus.Expr = Class(Symbolic, {
             if (is_number(val)) val = Float(val);
             return val;
         }
+    }
+    ,map: function(fn) {
+        var expr = this;
+        return '' === expr.ast.op ? fn(expr) : new Expr(expr.ast.op, expr.ast.arg.map(function(arg) {return arg.map(fn);}));
     }
     ,substitute: function(that, withthat, toplevel) {
         var self = this;
@@ -13567,9 +14079,8 @@ Expr = Abacus.Expr = Class(Symbolic, {
         return num && den ? (true === simplified ? {num:num, den:den} : RationalFunc(num, den)) : null;
     }
     ,toString: function(type) {
-        var self = this, ast = self.ast,
-            op = ast.op, arg = ast.arg,
-            str, str2, sign, sign2, _str,
+        var self = this, e, ast, op, arg,
+            str, str2, sign, sign2, a1, a2, _str,
             Arithmetic = Abacus.Arithmetic;
 
         type = String(type || '').toLowerCase();
@@ -13581,6 +14092,10 @@ Expr = Abacus.Expr = Class(Symbolic, {
         }*/
         if (null == self._str)
         {
+            e = simplify_trivial(self);
+            ast = e.ast;
+            op = ast.op;
+            arg = ast.arg;
             if ('' === op)
             {
                 // symbol or number
@@ -13658,25 +14173,30 @@ Expr = Abacus.Expr = Class(Symbolic, {
                     }
                     else if ('/' === op)
                     {
-                        str = trim(arg[0].toString());
-                        str2 = trim(arg[1].toString());
+                        a1 = arg[0]; a2 = arg[1];
+                        str = trim(a1.toString());
+                        str2 = trim(a2.toString());
                         sign = '';
                         if ('-' === str.charAt(0) && '-' === str2.charAt(0))
                         {
-                            str = trim(expr_reverse_sign(arg[0]).toString());
-                            str2 = trim(expr_reverse_sign(arg[1]).toString());
+                            a1 = expr_reverse_sign(a1);
+                            a2 = expr_reverse_sign(a2);
+                            str = trim(a1.toString());
+                            str2 = trim(a2.toString());
                         }
                         else if ('-' !== str.charAt(0) && '-' === str2.charAt(0))
                         {
                             sign = '-';
-                            str2 = trim(expr_reverse_sign(arg[1]).toString());
+                            a2 = expr_reverse_sign(a2);
+                            str2 = trim(a2.toString());
                         }
                         else if ('-' === str.charAt(0) && '-' !== str2.charAt(0))
                         {
                             sign = '-';
-                            str = trim(expr_reverse_sign(arg[0]).toString());
+                            a1 = expr_reverse_sign(a1);
+                            str = trim(a1.toString());
                         }
-                        self._str = sign + (('1' === str2) || ('0' === str) ? str : ((!needs_parentheses(arg[0]) ? str : ('(' + str + ')')) + '/' + (!needs_parentheses(arg[1]) ? str2 : ('(' + str2 + ')'))));
+                        self._str = sign + ('0' === str ? str : ('1' === str2 ? ('' === sign || !needs_parentheses(a1) ? str : ('(' + str + ')')) : ((!needs_parentheses(a1) ? str : ('(' + str + ')')) + '/' + (!needs_parentheses(a2) ? str2 : ('(' + str2 + ')')))));
                     }
                     else if (('+' === op) || ('-' === op) || ('*' === op))
                     {
@@ -13743,11 +14263,15 @@ Expr = Abacus.Expr = Class(Symbolic, {
         return self._str;
     }
     ,toTex: function() {
-        var self = this, ast = self.ast, op = ast.op, arg = ast.arg,
-            Arithmetic = Abacus.Arithmetic, tex, tex2, sign, sign2;
+        var self = this, e, ast, op, arg,
+            Arithmetic = Abacus.Arithmetic, tex, tex2, sign, sign2, a1, a2;
 
         if (null == self._tex)
         {
+            e = simplify_trivial(self);
+            ast = e.ast;
+            op = ast.op;
+            arg = ast.arg;
             if ('' === op)
             {
                 // symbol or number
@@ -13830,25 +14354,30 @@ Expr = Abacus.Expr = Class(Symbolic, {
                     }
                     else if ('/' === op)
                     {
-                        tex = trim(arg[0].toTex());
-                        tex2 = trim(arg[1].toTex());
+                        a1 = arg[0]; a2 = arg[1];
+                        tex = trim(a1.toTex());
+                        tex2 = trim(a2.toTex());
                         sign = '';
                         if ('-' === tex.charAt(0) && '-' === tex2.charAt(0))
                         {
-                            tex = trim(expr_reverse_sign(arg[0]).toTex());
-                            tex2 = trim(expr_reverse_sign(arg[1]).toTex());
+                            a1 = expr_reverse_sign(a1);
+                            a2 = expr_reverse_sign(a2);
+                            tex = trim(a1.toTex());
+                            tex2 = trim(a2.toTex());
                         }
                         else if ('-' !== tex.charAt(0) && '-' === tex2.charAt(0))
                         {
                             sign = '-';
-                            tex2 = trim(expr_reverse_sign(arg[1]).toTex());
+                            a2 = expr_reverse_sign(a2);
+                            tex2 = trim(a2.toTex());
                         }
                         else if ('-' === tex.charAt(0) && '-' !== tex2.charAt(0))
                         {
                             sign = '-';
-                            tex = trim(expr_reverse_sign(arg[0]).toTex());
+                            a1 = expr_reverse_sign(a1);
+                            tex = trim(a1.toTex());
                         }
-                        self._tex = sign + (('1' === tex2) || ('0' === tex) ? tex : ('\\frac{' + tex + '}{' + tex2 + '}'));
+                        self._tex = sign + ('0' === tex ? tex : ('1' === tex2 ? ('' === sign || !needs_parentheses(a1, true) ? tex : ('\\left(' + tex + '\\right)')) : ('\\frac{' + tex + '}{' + tex2 + '}')));
                     }
                     else if (('+' === op) || ('-' === op) || ('*' === op))
                     {
@@ -14297,6 +14826,41 @@ function restore_re(expr)
     {
         if (expr.isConst() && expr.c().isReal()) expr = Expr('/', [Expr('', expr.c().real().num), Expr('', expr.c().real().den)]);
         else expr = Expr('/', [expr, Expr.One()]);
+    }
+    return expr;
+}
+function simplify_trivial(expr)
+{
+    var arg;
+    if ('^' === expr.ast.op)
+    {
+        arg = expr.ast.arg.map(simplify_trivial);
+        if ('num' === arg[1].ast.type && arg[1].ast.arg.equ(1)) expr = arg[0];
+        else expr = Expr(expr.ast.op, arg);
+    }
+    else if ('/' === expr.ast.op)
+    {
+        arg = expr.ast.arg.map(simplify_trivial);
+        if ('num' === arg[1].ast.type && arg[1].ast.arg.equ(1)) expr = arg[0];
+        else expr = Expr(expr.ast.op, arg);
+    }
+    else if ('*' === expr.ast.op)
+    {
+        arg = expr.ast.arg.map(simplify_trivial).filter(function(e) {return !('num' === e.ast.type && e.ast.arg.equ(1));});
+        if (!arg.length) expr = Expr.One();
+        else if (1 === arg.length) expr = arg[0];
+        else expr = Expr(expr.ast.op, arg);
+    }
+    else if ('-' === expr.ast.op || '+' === expr.ast.op)
+    {
+        arg = expr.ast.arg.map(simplify_trivial).map(function(arg, i) {return '-' === expr.ast.op && 0 < i ? expr_reverse_sign(arg) : arg;}).filter(function(e) {return !('num' === e.ast.type && e.ast.arg.equ(0));});
+        if (!arg.length) expr = Expr.Zero();
+        else if (1 === arg.length) expr = arg[0];
+        else expr = Expr('+', arg);
+    }
+    else if ('expr' === expr.ast.type)
+    {
+        expr = Expr(expr.ast.op, expr.ast.arg.map(simplify_trivial));
     }
     return expr;
 }
@@ -15026,7 +15590,7 @@ function expr_is_const(expr, strict, not_exact)
 }
 function needs_parentheses(expr, is_tex, in_pow)
 {
-    return (in_pow && ('^' === expr.ast.op)) || (expr.isSimple() && expr.isConst() && !expr.c().isReal() && !expr.c().isImag()) || !(('()' === expr.ast.op.slice(-2)) || (expr.isSimple() && ((expr.c().isReal() && expr.c().real().isInt()) || (expr.c().isImag() && expr.c().imag().isInt()))) || (('^' === expr.ast.op) && expr.ast.arg[0].isSimple() && (('' === expr.ast.arg[1].ast.op) && expr.ast.arg[1].isInt() || is_tex)) || (!in_pow && is_tex && ('/' === expr.ast.op)));
+    return /*(-1 < ['+','-'].indexOf(expr.ast.op)) ||*/ (in_pow && ('^' === expr.ast.op)) || (expr.isSimple() && expr.isConst() && !expr.c().isReal() && !expr.c().isImag()) || !(('()' === expr.ast.op.slice(-2)) || (expr.isSimple() && ((expr.c().isReal() && expr.c().real().isInt()) || (expr.c().isImag() && expr.c().imag().isInt()))) || (('^' === expr.ast.op) && expr.ast.arg[0].isSimple() && (('' === expr.ast.arg[1].ast.op) && expr.ast.arg[1].isInt() || is_tex)) || (!in_pow && is_tex && ('/' === expr.ast.op)));
 }
 
 // convenience methods

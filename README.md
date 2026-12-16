@@ -3,7 +3,7 @@
 **Computer Algebra System** for Symbolic Computations for Combinatorics and Algebraic Number Theory for JavaScript
 
 
-**version 2.0.0** almost complete (439 kB minified)
+**version 2.0.0** almost complete (448 kB minified)
 
 ![abacus computer algebra system](/abacus.jpg)
 
@@ -73,6 +73,7 @@
 * `Matrix` **with coefficients from a Ring/Field**  (`test/matrices.js`)
 * `Expr` **general Symbolic Expressions** (`test/expressions.js`)
 * `Series` **formal univariate / multivariate Power Series** (`test/power_series.js`)
+* `Limits`/`Derivatives` **symbolic computation of limits and derivatives**
 * `Progression` (Infinite, Arithmetic, Geometric) (`test/progressions.js`)
 * `PrimeSieve`, Primality Tests, Prime Factorisation (`test/primes.js`)
 * Diophantine Linear Equations, Linear Congruences, Pythagorean n-Tuples (`test/diophantine.js`)
@@ -124,6 +125,8 @@
 * <del>implement numeric `EVD / SVD` computation</del>
 * support general symbolic expressions and computations in `Expr` **[DONE]**
 * support (formal) univariate and multivariate power series of symbolic expressions in `Series` **[DONE]**
+* support derivatives of symbolic expressions **[DONE]**
+* support limit computations of symbolic expressions **[DONE PARTIALLY]**
 * implement adequate and efficient simplification methods for symbolic expressions **[DONE PARTIALLY]**
 * support basic analytic functions in symbolic expressions (eg. `exp`, `log`, `sin`, `cos`, ..) **[DONE]**
 * support solutions of systems of **linear diophantine and linear congruence equations** (with one or many variables) **[DONE]**
